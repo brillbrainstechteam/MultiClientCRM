@@ -5,6 +5,7 @@ import { getSessionUser } from '@/lib/auth/session';
 import { prisma } from '@/lib/db';
 import { metaConfig } from '@/lib/meta/config';
 import { launchExtras } from '@/lib/meta/embedded-signup';
+import { publicOrigin } from '@/lib/http/origin';
 
 /** The redirect_uri we own — must be identical here and in the exchange. */
 export function metaRedirectUri(origin: string): string {
@@ -19,7 +20,7 @@ export function metaRedirectUri(origin: string): string {
  */
 export async function GET(req: Request) {
   const user = await getSessionUser();
-  if (!user) return NextResponse.redirect(new URL('/login', req.url));
+  if (!user) return NextResponse.redirect(new URL('/login', publicOrigin(req)));
   if (!metaConfig.appId || !metaConfig.configId) {
     return NextResponse.json({ error: 'Meta app is not configured on the server.' }, { status: 500 });
   }
@@ -53,7 +54,12 @@ export async function GET(req: Request) {
   dialog.searchParams.set('config_id', metaConfig.configId);
   dialog.searchParams.set('response_type', 'code');
   dialog.searchParams.set('override_default_response_type', 'true');
-  dialog.searchParams.set('redirect_uri', metaRedirectUri(url.origin));
+  // publicOrigin, never url.origin: behind nginx the request's own URL is the
+  // container's bind address, so this sent Meta
+  // https://0.0.0.0:3000/api/auth/meta/callback and Meta refused it as
+  // un-whitelisted. Every Google OAuth route here already used publicOrigin;
+  // these two Meta routes were the ones that did not.
+  dialog.searchParams.set('redirect_uri', metaRedirectUri(publicOrigin(req)));
   dialog.searchParams.set('state', state);
   dialog.searchParams.set('extras', JSON.stringify(extras));
 

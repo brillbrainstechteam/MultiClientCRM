@@ -6,6 +6,7 @@ import { exchangeCodeWithRedirect, wabaIdsFromToken } from '@/lib/meta/graph';
 import { finalizeConnection } from '@/lib/meta/finalize';
 import { connectionModeFromEvent } from '@/lib/meta/embedded-signup';
 import { metaRedirectUri } from '../start/route';
+import { publicOrigin } from '@/lib/http/origin';
 
 /** Record why onboarding didn't finish, so the client can resume. */
 async function markSession(tenantId: string, status: 'cancelled' | 'error', reason: string) {
@@ -20,7 +21,7 @@ async function markSession(tenantId: string, status: 'cancelled' | 'error', reas
 
 /** Land back on onboarding with a readable status. */
 const done = (req: Request, params: Record<string, string>) => {
-  const url = new URL('/onboarding', req.url);
+  const url = new URL('/onboarding', publicOrigin(req));
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
   return NextResponse.redirect(url);
 };
@@ -32,7 +33,7 @@ const done = (req: Request, params: Record<string, string>) => {
  */
 export async function GET(req: Request) {
   const user = await getSessionUser();
-  if (!user) return NextResponse.redirect(new URL('/login', req.url));
+  if (!user) return NextResponse.redirect(new URL('/login', publicOrigin(req)));
 
   const url = new URL(req.url);
   const code = url.searchParams.get('code');
@@ -57,7 +58,9 @@ export async function GET(req: Request) {
   }
 
   try {
-    const { access_token } = await exchangeCodeWithRedirect(code, metaRedirectUri(url.origin));
+    // Must be byte-identical to what the start route sent, or Meta rejects the
+    // exchange with OAuthException 36008 — so it is derived the same way.
+    const { access_token } = await exchangeCodeWithRedirect(code, metaRedirectUri(publicOrigin(req)));
     const wabaId = (await wabaIdsFromToken(access_token))[0] ?? null;
 
     // The redirect flow carries no finish event, so the strategy the customer
@@ -77,11 +80,15 @@ export async function GET(req: Request) {
     // Existing number needs its 2-step PIN — send the client to enter it.
     // A coexistence connection goes to the import screen instead, so the owner
     // watches their history arrive rather than meeting an empty inbox.
+    // Same reason as the redirect_uri: req.url here is the container's bind
+    // address, so a successful connect would have bounced the customer to
+    // https://0.0.0.0:3000/crm/dashboard at the very last step.
+    const base = publicOrigin(req);
     const dest = pinRequired
-      ? new URL('/onboarding?connect=pin', req.url)
+      ? new URL('/onboarding?connect=pin', base)
       : connectionMode === 'coexistence'
-        ? new URL('/onboarding/importing', req.url)
-        : new URL('/crm/dashboard', req.url);
+        ? new URL('/onboarding/importing', base)
+        : new URL('/crm/dashboard', base);
     return NextResponse.redirect(dest);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Meta connection failed.';
