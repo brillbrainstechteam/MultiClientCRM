@@ -22,8 +22,11 @@ COPY . .
 # Public values are compiled into the browser bundle — they are not secrets.
 ARG NEXT_PUBLIC_META_APP_ID
 ARG NEXT_PUBLIC_META_CONFIG_ID
+# Embedded Signup version (v2 default in lib/meta/config.ts; v4 once the configuration is v4).
+ARG NEXT_PUBLIC_META_ES_VERSION
 ENV NEXT_PUBLIC_META_APP_ID=$NEXT_PUBLIC_META_APP_ID \
     NEXT_PUBLIC_META_CONFIG_ID=$NEXT_PUBLIC_META_CONFIG_ID \
+    NEXT_PUBLIC_META_ES_VERSION=$NEXT_PUBLIC_META_ES_VERSION \
     NEXT_TELEMETRY_DISABLED=1
 
 RUN npx prisma generate && npx next build
