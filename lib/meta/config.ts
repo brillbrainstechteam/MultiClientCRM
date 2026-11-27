@@ -43,10 +43,12 @@ export const metaConfig = {
    * Send it against a v4 configuration and it is simply unnecessary, because v4
    * returns session info regardless.
    *
-   * So: keep sending it until the v4 configuration genuinely exists, then set
-   * NEXT_PUBLIC_META_ES_VERSION=v4. Config first, flag second.
+   * That reasoning held until Meta deprecated v2/v3 on 15 October 2026. The
+   * safe default is now v4: sending the v2 shape to a v4 configuration is no
+   * longer merely redundant, it targets a version that no longer exists.
+   * NEXT_PUBLIC_META_ES_VERSION can still pin v2 or v3 for a legacy tenant.
    */
-  embeddedSignupVersion: process.env.NEXT_PUBLIC_META_ES_VERSION ?? 'v2',
+  embeddedSignupVersion: process.env.NEXT_PUBLIC_META_ES_VERSION ?? 'v4',
   /** Opt into v4-public-preview (the refreshed UI) without changing code. */
   embeddedSignupPreview: process.env.NEXT_PUBLIC_META_ES_PREVIEW === '1',
 };

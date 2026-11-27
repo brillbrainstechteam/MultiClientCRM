@@ -133,19 +133,40 @@ export function isWabaOnly(event: string | null): boolean {
  * `setup`. v2 and v3 must ask for the session payload explicitly, which is what
  * `sessionInfoVersion` does.
  *
- * The default stays on the v2 shape on purpose. The configuration's version is
- * not visible from here, and the two mistakes are not equally bad: sending
- * `sessionInfoVersion` to a v4 configuration is merely redundant, while
- * omitting it from a v2 one stops the session payload coming back and breaks
- * onboarding. Flip NEXT_PUBLIC_META_ES_VERSION to v4 only once the v4
- * configuration exists and its id is in NEXT_PUBLIC_META_CONFIG_ID.
+ * The default is v4. It used to be v2, on the reasoning that sending
+ * `sessionInfoVersion` to a v4 configuration was merely redundant while
+ * omitting it from a v2 one broke onboarding — so the v2 shape was the safer
+ * guess when the configuration's version could not be seen from here. Meta
+ * deprecated v2/v3 on 15 October 2026, which inverted that: the v2 shape now
+ * names a version that is gone. NEXT_PUBLIC_META_ES_VERSION still pins v2 or
+ * v3 if a tenant needs it.
  */
-export function launchExtras(path: string): Record<string, unknown> {
-  const version = metaConfig.embeddedSignupVersion;
+export interface LaunchExtrasOptions {
+  /** v2 | v3 | v4. Defaults to the configured version. */
+  version?: string;
+  /** Opt into the refreshed v4 UI. */
+  preview?: boolean;
+  /** The featureType that requests coexistence. */
+  coexistenceFeature?: string;
+}
+
+/**
+ * `opts` exists so the shape can be tested for every version without setting
+ * environment variables — the config is read once at import, so a test that
+ * changes env afterwards would silently assert against the wrong version.
+ * Production callers pass nothing and get the configured behaviour.
+ */
+export function launchExtras(
+  path: string,
+  opts: LaunchExtrasOptions = {},
+): Record<string, unknown> {
+  const version = opts.version ?? metaConfig.embeddedSignupVersion;
+  const preview = opts.preview ?? metaConfig.embeddedSignupPreview;
+  const feature = opts.coexistenceFeature ?? metaConfig.coexistenceFeature;
   const extras: Record<string, unknown> = { setup: {} };
 
   if (version === 'v4') {
-    if (metaConfig.embeddedSignupPreview) extras.version = 'v4-public-preview';
+    if (preview) extras.version = 'v4-public-preview';
   } else {
     // v2 / v3: ask for the session payload, or nothing comes back.
     extras.sessionInfoVersion = '3';
@@ -156,8 +177,8 @@ export function launchExtras(path: string): Record<string, unknown> {
 
   // Coexistence is requested per-launch. Harmless when the configuration
   // already enables it, and required when it does not.
-  if (path === 'coexistence' && metaConfig.coexistenceFeature) {
-    extras.featureType = metaConfig.coexistenceFeature;
+  if (path === 'coexistence' && feature) {
+    extras.featureType = feature;
   }
   return extras;
 }
